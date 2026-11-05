@@ -1,0 +1,77 @@
+---
+title: "IntegrativeBio_Lab2"
+author: "Federico Antolini"
+date: "2026-11-05"
+output: html_document
+editor_options: 
+  chunk_output_type: console
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Libraries
+
+```{r}
+library (BayesSpace)
+library (ComplexHeatmap)
+library (ggspavis)
+library (scater)
+library (scran)
+library (scrapper)
+library (SpatialExperiment)
+```
+
+```{r}
+load("Prostate_ST6.RData")
+```
+
+# Exercises
+
+1. Check number of genes and spots
+
+```{r}
+colData(speProstate)
+```
+
+2. Which are the names of the assay?
+
+```{r}
+dim(speProstate)
+```
+
+3. Which gene ID is used in the assay?
+
+
+4. What type of different info can be retrived
+
+....
+
+
+# Part 2
+
+plot the spots and color qith annotation
+
+```{r}
+plotCoords(speProstate, point_size=4, annotate="annotation")
+
+coordinates <- spatialCoords(speProstate)
+colnames(coordinates) <- c("x", "y")
+coordinates <- as.data.frame(coordinates)
+
+range(coordinates$x)
+
+Min_y_Coord <- coordinates$y == min(coordinates$y)
+Min_x_Coord <- coordinates$x == min(coordinates$x[Min_y_Coord])
+
+TopLeftSpot <- rownames(coordinates)[which(Min_x_Coord & Min_y_Coord)]
+colData(speProstate)[, "TopLeftSpot"] <- as.character(colnames(speProstate)==TopLeftSpot)
+
+plotCoords(speProstate, annotate = "TopLeftSpot", point_size = 5, pal = c("grey", "lightgreen"))
+```
+
+
+
+
+
