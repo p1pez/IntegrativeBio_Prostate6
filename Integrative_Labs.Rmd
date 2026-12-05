@@ -1,0 +1,601 @@
+---
+title: "Spatial Transcriptomics Labs"
+output: html_document
+date: "2026-11-20"
+editor_options: 
+  markdown: 
+    wrap: sentence
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Lab 1
+
+```{r}
+# Load needed packages: 
+
+library(BayesSpace)
+library(ComplexHeatmap)
+library(ggspavis)
+library(scater)
+library(scran)
+library(scrapper)
+library(SpatialExperiment)
+library(grid)
+
+```
+
+## Load the dataset
+
+```{r}
+load (file = 'Prostate_ST6.RData')
+
+# This function loads the dataset from the current working directory of the R session
+```
+
+## Dataset inspection
+
+```{r}
+# Rename for convenience 
+spe <- speProstate
+```
+
+```{r}
+dim(spe) #Dimension: 17943 rows= genes and 550 columns = spots
+
+assayNames(spe) # The assays object contains only one assay, named "counts"
+
+head(rowData(spe)) #contains gene information: the symbol associated with each gene 
+
+head(colData(spe)) #Each row corresponds to a spatial spot, and the strings (nucleotide sequences) are the barcodes that identifies each spot. 
+
+head(spatialCoords(spe)) # spatial coordinates of the center of the spots in the histological image, measured in pixels (The origin (0, 0) is at the top-left corner of the image)
+
+```
+
+```{r}
+# the max and min value for x and y spatial coordinates
+coords <- spatialCoords(spe)
+colnames(coords) <- c('x', 'y')
+
+coords <- as.data.frame(coords)
+range(coords$x)
+```
+
+```{r}
+range(coords$y)
+```
+
+## Dataset description:
+
+The dataset is of the SpatialExperiment data class.
+It is composed of 17943 rows corresponding to genes, and 550 columns corresponding to spots.
+Within the *assays* object there is only one assay, named 'counts', containing the row counts, that are the number of RNA molecules detected for each gene in each spot, before normalization.
+
+With *rowData* we can access the information associated with each gene, in particular their symbols.
+Also we can observe that in the assay is used the Ensembl gene ID.
+
+*colData* instead returns a dataframe in which each row corresponds to a spatial spot, and the strings (nucleotide sequences) are the barcodes that identifies each spot.
+In the columns we find:
+
+Row names: Unique spatial spot barcodes in_tissue: Whether the spot is located within the tissue array_row: Spot row position on the Visium capture array array_col: Spot column position on the Visium capture array sample_id: Sample to which the spot belongs annotation: Tissue region or cell-type-related annotation assigned to the spot (histology-based or computationally predicted?).
+
+Also, we can access the spatial coordinates of each spot with *spatialCoords*; it returns the spatial coordinates of the center of each spot in the histological image, measured in pixels (The origin (0, 0) is at the top-left corner of the image).
+In this dataset the spatial coordinates range from x = 17417 to 23519, and from y = 10405 to 16725.
+N.B: combining min(x) and min(y) gives you the top-left corner of the rectangle enclosing all the spots, not necessarily the coordinates of an existing spot (because there can be missing spots or due to the fact that they are arranged in a hexagonal grid, meaning that adjacent rows are offset from each other)
+
+## Access the histological image
+
+```{r}
+library(SpatialExperiment)
+library(grid)
+
+# Extract the image
+img <- imgRaster(spe, sample_id = "sample01")
+
+# Display it
+grid.newpage()
+grid.raster(img)
+
+library(ggspavis)
+
+plotVisium(spe, annotate = "annotation")
+```
+
+## Data visualization
+
+```{r}
+plotCoords(spe, point_size = 3)
+```
+
+```{r}
+plotCoords(spe, annotate= 'annotation', point_size = 3)
+```
+
+```{r}
+table(spe$in_tissue) 
+```
+
+All the spots are classified as 'in tissue'.
+Anyway, plotting the spots, we can observe that there are some holes.
+This is probably due to the fact that 'not in tissue' spots may have already been removed from the dataset.
+
+## Quality control
+
+```{r}
+library(scrapper)
+
+# identify mitochondrial genes
+
+is_mito <- grepl("(^MT-)|(^mt-)", rowData(spe)$symbol)
+table(is_mito) # we do not have mitochondrial genes
+
+# compute the primary QC metrics
+
+spe <- quickRnaQc.se(spe, subsets = list()) 
+head(colData(spe))
+```
+
+The function *quickRnaQc.se* computes the primary QC metrics and add them to the SpatialExperiment object’s column data.
+We will plot them in order to choose a threshold to remove low-quality spots.
+
+The *sum* column contains the total number of unique molecular identifiers (UMIs= distinguishes individual captured molecules) for each spot:The sum of UMI counts across all genes in a spot provides an estimate of the total number of RNA molecules captured and successfully detected in that spot.
+The *detected* column contains the number of unique genes detected per spot.
+
+Why do we care about mitochondria?
+because a high proportion of reads mapping to mitochondrial genes is indicative of cell damage, and damaged cells are not useful for our analysis as their gene expression profiles may no longer accurately represent their original biological state, potentially introducing technical noise and bias into downstream analyses.
+Anyway in our dataset there are no mitochondrial genes as probably they have already been removed during preprocessing.
+
+### QC metrics visualization
+
+Exploratory visualizations can be used to help select appropriate thresholds.
+These cutoffs are somewhat arbitrary and often require knowledge of the tissue type and dataset at hand.
+In particular, exploratory visualizations can be used to help select appropriate thresholds, which may differ depending on the dataset.
+
+```{r}
+#Violin plots: 
+
+library(patchwork)
+
+#sum vs library size
+p1 <- plotObsQC(spe, plot_type = "violin", x_metric = "sum", point_size = 1) + 
+  xlab("Library size")
+
+#detected vs genes per spot 
+p2 <- plotObsQC(spe, plot_type = "violin", x_metric = "detected", point_size = 1) + 
+  xlab("Genes per spot")
+
+p1+p2
+```
+
+In these plots,each black dot represents one spot of the dataset.
+- Its vertical position represents the actual QC metric value (library size or number of detected genes).
+- Its horizontal position is randomly shifted to prevent points from overlapping.
+
+The width of the grey violin instead represents the estimated density of spots at each QC metric value.
+
+For example, in the library size plot, the violin is widest around 8,000–10,000 counts because many spots have library sizes in that range.
+The genes per spot plot shows that many spots have around 4000-6000 detected genes.
+
+```{r, message=FALSE}
+#library size vs genes per spot 
+plotObsQC(
+  spe, plot_type = "scatter", x_metric = "detected", y_metric = "sum", point_size = 0.5) + 
+  ggtitle("Library size vs. Genes per spot") + labs(x = "Detected", y = "Sum")
+```
+
+There is a non-linear positive correlation between library size and detected genes.
+In fact, we can see that the library size increases with the number of detected genes.
+This is expected because spots with more captured RNA molecules generally have more detected genes.
+All spots follow this trend: there are no spots with unusually high library sizes but very few detected genes or viceversa.
+We can observe that there are two extreme spots: -One spot has approximately 800 detected genes and 900 UMIs -One spot has approximately 8,500 detected genes and 40,000 UMIs.
+It has exceptionally high counts, but that does not necessarily mean it is low-quality.
+
+In the histograms is represented the distribution of the two variables: the top histogram shows the distribution of the number of detected genes across all spots.
+Most spots have approximately 4,000–7,000 detected genes.
+The histogram on the right shows the distribution of library sizes.
+Most spots have approximately 6,000–15,000 UMIs, with a tail extending toward higher values.
+
+```{r}
+# Threshold selection 
+spe$qc_lib_size <- spe$sum < 5000
+spe$qc_detected <- spe$detected < 2600
+table(spe$qc_detected, spe$qc_lib_size)
+```
+
+The threshold was chosen only based on visual inspection of QC metrics to find spots that seemed reasonable to remove due to their low number of genes and little library size.
+
+Direi che non esiste una motivazione solida per giustificare la scelta di queste threshold, comunque a lezione abbiamo fatto così 'ad occhio'.
+
+### QC metrics visualization with threshold
+
+```{r}
+p3 <- plotObsQC(spe, plot_type = "violin", x_metric = "sum", 
+          annotate = "qc_lib_size", point_size = 1) + xlab("Library size")
+p4 <- plotObsQC(spe, plot_type = "violin", x_metric = "detected", 
+          annotate = "qc_detected", point_size = 1) + xlab("Genes per spot")
+
+p3+p4
+```
+
+```{r, message=FALSE}
+plotObsQC(
+  spe, plot_type = "scatter", x_metric = "detected",
+  y_metric = "sum", x_threshold = 2600, y_threshold = 5000) + 
+  ggtitle("Library size vs. Genes per spot") + labs(x = "detected", y = "sum")
+```
+
+These plots confirm that the selected threshold seems appropriate as we are not removing too many spots or spots that seem relevant.
+
+### Visualization of the selected points
+
+It is important to examine whether spots with unusually low counts are concentrated in particular tissue regions before deciding to remove them.
+We do this to check that the discarded spots do not have any obvious spatial pattern that correlates with known biological features.
+Otherwise, removing these spots could indicate that we have set the threshold too high, and are removing biologically informative spots.
+
+```{r}
+# QC metrics by different annotations
+
+ggplot() + geom_violin(mapping = aes(x = spe$annotation, y = spe$sum)) + 
+   theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
+   ggtitle("Library size by tissue") + xlab("") + ylab("sum") + 
+  geom_hline(aes(yintercept = 5000), colour = "red")
+```
+
+```{r}
+# check spatial pattern of discarded spots
+p5 <- plotObsQC(spe, 
+    plot_type="spot", annotate="qc_lib_size", point_size = 2) + 
+  ggtitle("Library size (< 5000 UMI)")
+
+p6 <- plotObsQC(spe, 
+    plot_type="spot", annotate="qc_detected", point_size = 2) + 
+  ggtitle("Detected genes (< 2600 genes)")
+
+p5 + p6
+```
+
+```{r}
+spe$outliers <- spe$qc_lib_size | spe$qc_detected
+table(spe$outliers, spe$annotation)
+```
+
+The selected spots do not seem to be concentrated in a particular tissue.
+
+### Remove low-quality spots
+
+```{r}
+spe <- spe[, !spe$outliers]
+plotCoords(spe, annotate = "annotation", 
+           point_size = 3, pal = "libd_layer_colors", show_axes = TRUE)
+```
+
+## Normalization
+
+A simple and fast approach for normalization is “library size normalization”, which consists of calculating log-transformed normalized counts (“logcounts”) using library size factors, treating each spot as equivalent to a single cell.
+This method is simple, fast, and generally provides a good baseline.
+It can be calculated using the scrapper package.
+
+However, library size normalization does not make use of any spatial information.
+In some datasets, the simplified assumption that each spot can be treated as equivalent to a single cell is not appropriate, and can create problems during analysis.
+
+```{r}
+dim(spe)
+
+# Remove genes whose expression is zero in all the spots
+
+spe <- spe[apply(assay(spe) > 0, 1, any),]
+```
+
+```{r}
+dim(spe)
+```
+
+### Library size factors and normalization
+
+The function `normalizeRnaCounts.se(spe)` performs **normalization and log-transformation of RNA counts** to make gene expression values more comparable across spots.
+First, it calculates a **size factor** for each spot, typically based on its library size (total UMI counts), to account for differences in sequencing depth and RNA capture efficiency.
+The size factors are generally scaled around 1 and are stored in `sizeFactors(spe)`.
+Next, the raw counts of each gene are divided by the corresponding spot's size factor, obtaining **normalized counts**.
+This prevents spots with larger libraries from appearing to have higher gene expression simply because more RNA molecules were captured.
+Finally, the function applies a **log₂ transformation**, typically using a pseudocount of 1, to reduce the skewness and large range of expression values.
+The resulting normalized, log-transformed counts are stored in the `logcounts` assay, while the original raw counts remain available in the `counts` assay.
+These transformations make the data more suitable for downstream analyses, such as PCA and clustering.
+However, normalization does not eliminate all technical variability, and differences in total RNA content may also reflect genuine biological differences between tissue regions.
+
+```{r}
+spe <- normalizeRnaCounts.se(spe)
+assayNames(spe)
+```
+
+```{r}
+# Inspect normalization factors 
+summary(sizeFactors(spe))
+```
+
+```{r}
+hist(sizeFactors(spe), breaks = 50, main = "Histogram of size factors")
+```
+
+```{r}
+
+#plot the normalized expression of the gene AMACR 
+
+a= rownames(spe)[rowData(spe)$symbol== 'AMACR']
+
+plotCoords(spe, annotate = a, point_size = 4, assay_name = "logcounts") +
+  ggtitle("normalized AMACR")
+```
+
+This gene exhibits a spatial expression gradient, which could be caused by oxygen availability, nutrient concentration or signals from neighbouring cells.
+
+Its overall expression variance may not be particularly high, meaning that it could be missed by HVG selection.
+However, its expression follows a biologically meaningful spatial pattern, which could be detected by SVG identification.
+
+## Feature selection
+
+### HVG
+
+Feature selection is used as a preprocessing step to identify a subset of biologically informative genes, in order to reduce noise (due to both technical and biological factors) and improve computational performance.
+
+The set of top HVGs can then be used as the input for subsequent steps, such as dimensionality reduction and clustering.
+
+```{r}
+# fit mean-variance relationship and select top HVGs
+spe <- chooseRnaHvgs.se(
+    spe, 
+    top = ceiling(0.2 * nrow(spe)), #top = Number of HVGs to choose. Here, we select the top 20% of HVGs.
+    more.var.args = list(use.min.width = TRUE))
+
+# plot
+rd <- rowData(spe)
+plot(rd$means, rd$variances, 
+    xlab = "mean (logexpr)", ylab = "variance (logexpr)")
+o <- order(rd$means)
+lines(rd$means[o], rd$fitted[o], col = "dodgerblue")
+
+```
+
+```{r}
+# select top HVGs
+top_hvgs <- rownames(spe)[rd$hvg] 
+
+# number of HVGs selected
+length(top_hvgs)
+
+```
+
+```{r}
+# order the HVGs
+# we use the residuals to identify genes that are more variable than expected given their mean expression level.
+top_hvgs_sorted <- rownames(spe)[order(rd$residuals, decreasing=TRUE)]
+
+top_hvgs_sorted <- top_hvgs_sorted[top_hvgs_sorted%in%top_hvgs]
+
+# plot expression of the most variable gene
+mostVariableGene <- rowData(spe)$symbol[rownames(spe) == top_hvgs_sorted [1]]
+plotCoords(spe, annotate = top_hvgs_sorted [1], point_size = 4, assay_name = "logcounts") + 
+  ggtitle(mostVariableGene)
+```
+
+It seems that there is not a pattern linked to cell type.
+
+```{r}
+#primi 10 HVGs
+
+rowData(spe)$symbol[match(top_hvgs_sorted[1:10], rownames(spe))]
+```
+
+### SVG
+
+This part was not done during the lab, I tried to do it to see whether something biologically meaningful came out.
+
+```{r, eval=FALSE}
+
+#BiocManager::install("nnSVG")
+library(nnSVG)
+library(BiocParallel)
+
+set.seed(1236)
+
+spe_svg <- nnSVG(
+    spe,
+    BPPARAM = MulticoreParam(workers = 4)
+)
+
+# Rank genes by spatial variability
+ranked_svgs <- rownames(spe_svg)[
+    order(rowData(spe_svg)$rank, na.last = NA)
+]
+
+# Select the top 10% of all genes, among ranked genes
+top_svgs <- head(
+    ranked_svgs,
+    floor(0.1 * nrow(spe_svg))
+)
+
+# Number of selected SVGs
+length(top_svgs)
+
+# Retrieve the symbol of the highest-ranked SVG
+mostSpatiallyVariableGene <- rowData(spe_svg)$symbol[
+    match(top_svgs[1], rownames(spe_svg))
+]
+
+# Plot spatial expression
+plotCoords(
+    spe_svg,
+    annotate = top_svgs[1],
+    point_size = 4,
+    assay_name = "logcounts"
+) +
+    ggtitle(mostSpatiallyVariableGene)
+```
+
+```{r, eval=FALSE}
+#Name of the top 10 SVGs
+rowData(spe)$symbol[match(top_svgs[1:10], rownames(spe))]
+```
+
+-   **Function:** Encodes the enzyme transglutaminase 4 (also called prostate transglutaminase), which cross-links peptides via isopeptide bonds.
+
+-   **Location & Expression:** Located on human chromosome 3.
+    It is expressed primarily in the prostate and male reproductive tract, playing a role in semen coagulation and mating plug formation.
+
+-   **Clinical Relevance:** Studied in connection with male fertility, autoimmune polyendocrine syndrome type 1, prostate cancer progression, and essential tremor.
+
+## Dimensionality reduction
+
+### PCA
+
+Only with highly variable genes.
+
+```{r}
+set.seed(1236)
+
+spe <- runPCA(spe, subset_row = top_hvgs)
+reducedDimNames(spe)
+dim(reducedDim(spe, "PCA"))
+
+#Plot top 2PCA dimensions
+plotDimRed(spe, plot_type = "PCA", point_size = 2)
+#Plot annotation in PCA reduced dimensions
+plotDimRed(spe, plot_type = "PCA", annotate = "annotation", 
+           pal = "libd_layer_colors", point_size = 2)
+```
+
+### UMAP
+
+```{r}
+spe <- runUmap.se(spe, reddim.type = "PCA")
+reducedDimNames(spe)
+dim(reducedDim(spe, "UMAP"))
+```
+
+```{r}
+plotDimRed(spe, plot_type = "UMAP", annotate = "annotation", 
+           pal = "libd_layer_colors", point_size = 2)
+```
+
+### Clustering
+
+Here, we run a spatially-aware clustering algorithm, BayesSpace, to identify spatial domains.
+BayesSpace was developed for sequencing-based ST data, and takes the spatial coordinates of the measurements into account.
+
+Bayes Clustering:
+
+Its objective is to identify **spatial domains**, namely tissue regions characterized by similar gene expression profiles and spatial organization.
+
+The main difference between BayesSpace and traditional clustering algorithms, such as K-means, is that BayesSpace takes into account two types of information simultaneously: transcriptomic information and spatial information.
+The consequence is that it encourages neighbouring spots to belong to the same cluster, while still allowing neighbouring spots to have different cluster labels when supported by their expression profiles.
+
+It does not perform clustering on the entire expression matrix but on a low-dimensional representation obtained through PCA (d represents the namber of PCs considered).
+
+```{r}
+set.seed(1236)
+
+# run BayesSpace clustering
+.spe <- spatialPreprocess(spe, skip.PCA = TRUE)
+.spe <- spatialCluster(.spe, nrep = 1000, burn.in = 100, q = 6, d = 20)
+
+# cluster labels
+table(spe$BayesSpace <- factor(.spe$spatial.cluster))
+```
+
+-   `nrep`: total number of MCMC iterations.
+
+-   `burn.in`: number of initial MCMC iterations discarded to reduce the influence of the initial configuration.
+
+-   `q`: predefined number of clusters.
+
+-   `d`: number of principal components used for clustering.
+
+```{r}
+
+plotCoords(spe, annotate = "annotation", point_size = 3) + 
+plotCoords(spe, annotate = "BayesSpace", point_size = 3) + 
+  plot_layout() & 
+  theme(legend.key.size = unit(0, "lines")) & 
+  scale_color_manual(values = unname(pals::trubetskoy()))
+
+```
+
+### Visualization of PCs
+
+```{r}
+pcs <- reducedDim(spe, "PCA")
+pcs <- pcs[, seq_len(4)]
+lapply(colnames(pcs), \(.) {
+    spe[[.]] <- pcs[, .]
+    plotCoords(spe, annotate = .)
+}) |> 
+    wrap_plots(nrow = 1) & coord_equal() & 
+    geom_point(shape = 16, stroke = 0, size = 2) & 
+    scale_color_gradientn(colors = pals::jet(), n.breaks = 3) & 
+    theme_void() & theme(
+        plot.title = element_text(hjust = 0.5), 
+        legend.key.width = unit(0.2, "lines"), 
+        legend.key.height = unit(0.8, "lines"))
+```
+
+# Differential Expression
+
+One row for each cluster.
+
+We compare the expression of genes of one cluster vs the others.
+
+```{r}
+mgs <- scoreMarkers.se(spe, groups = spe$BayesSpace)
+
+top <- lapply(mgs, \(df) rownames(df)[df$cohens.d.min.rank <= 2])
+length(top <- unique(unlist(top)))
+```
+
+```{r}
+
+pbs <- aggregateAcrossCells.se(
+    spe[top, ], factors = spe$BayesSpace, assay.type = "logcounts")
+colnames(pbs) <- as.character(pbs$factor.1)
+
+```
+
+```{r}
+# HEATMAP BAYESIAN CLUSTERING 
+
+means <- t(t(assay(pbs, "sums")) / pbs$counts)
+
+# use gene symbols as feature names
+mtx <- t(means)
+colnames(mtx) <- rowData(pbs)$symbol
+
+pheatmap(mat = mtx, scale = "column", show_rownames = TRUE)
+#ComplexHeatmap::Heatmap(mtx, show_row_names = T) --> Heatmap Stefy 
+
+```
+
+```{r}
+# HEATMAP ANNOTATIONS 
+
+mgs <- scoreMarkers.se(spe, groups = spe$annotation)
+
+top <- lapply(mgs, \(df) rownames(df)[df$cohens.d.min.rank <= 2])
+length(top <- unique(unlist(top)))
+
+pbs <- aggregateAcrossCells.se(
+    spe[top, ], factors = spe$annotation, assay.type = "logcounts")
+
+colnames(pbs) <- as.character(pbs$factor.1)
+
+means <- t(t(assay(pbs, "sums")) / pbs$counts)
+
+# use gene symbols as feature names
+mtx <- t(means)
+colnames(mtx) <- rowData(pbs)$symbol
+# using pheatmap package
+pheatmap(mat = mtx, scale = "column", show_rownames = TRUE)
+```
+
+Non c'è un chiaro pattern sensato, però possiamo commentare il fatto che: cluster più grandi e misti tendono ad avere markers meno evidenti, mentre clusters più piccoli hanno markers più evidenti.
+La Stefy suggerisce di continuare la nostra analisi con pathway analysis dei markers più evidenti.
