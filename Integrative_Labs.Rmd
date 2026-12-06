@@ -1,5 +1,5 @@
 ---
-title: "Spatial Transcriptomics Labs"
+title: "Integrative Biology Labs"
 output: html_document
 date: "2026-11-20"
 editor_options: 
