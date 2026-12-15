@@ -86,7 +86,7 @@ Row names: Unique spatial spot barcodes in_tissue: Whether the spot is located w
 
 Also, we can access the spatial coordinates of each spot with *spatialCoords*; it returns the spatial coordinates of the center of each spot in the histological image, measured in pixels (The origin (0, 0) is at the top-left corner of the image).
 In this dataset the spatial coordinates range from x = 17417 to 23519, and from y = 10405 to 16725.
-N.B: combining min(x) and min(y) gives you the top-left corner of the rectangle enclosing all the spots, not necessarily the coordinates of an existing spot (because there can be missing spots or due to the fact that they are arranged in a hexagonal grid, meaning that adjacent rows are offset from each other)
+N.B: combining min(x) and min(y) gives you the top-left corner of the rectangle enclosing all the spots, not necessarily the coordinates of an existing spot (because there can be missing spots or due to the fact that they are arranged in a hexagonal grid, meaning that adjacent rows are offset from each other).
 
 ## Access the histological image
 
