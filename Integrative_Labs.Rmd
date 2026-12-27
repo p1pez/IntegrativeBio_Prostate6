@@ -12,7 +12,59 @@ editor_options:
 knitr::opts_chunk$set(echo = TRUE)
 ```
 
-# Lab 1
+OSTA web site: <https://lmweber.org/OSTA/>
+
+## Struttura del progetto:
+
+### Introduction
+
+• Provides background and context.
+• Explains what is already known in the field (literature overview).
+• Identifies the gap in knowledge.
+• States the research question, objective, or hypothesis.
+
+### Methods
+
+Describes how the study was conducted.
+
+• Includes study design, data description, procedures, tools, and statistical analyses.
+
+### Results and Discussion
+
+Presents the findings clearly and objectively including the code of the analysis • Uses tables, figures, cite and describe them in the text.
+• Graphs must be carefully selected; not all possible figures should be included, only those that are most appropriate.
+Graphs should be self-explanatory, with clearly labeled axes and an informative legend.
+Keep figures compact to make efficient use of space, and comment on the results and on the analysis settings you chose.
+• Describe why a given analysis was performed.
+• Describe the results of the analyses.
+• Interprets the results in the context of existing literature.
+• Explains the significance and implications of the findings.
+
+--\> risultati degli step descritti sopra + interpretazione --\> DEVONO essere inclusi i seguenti step dell'analisi base vista a laboratorio (tutto): Spatial plot of the tissue annotation Quality control Normalization Highly variable gene (HVG) selection Dimensionality reduction: PCA and UMAP, with plots showing the tissue annotation Clustering, with cluster assignments plotted on the PCA and UMAP Differential expression analysis
+
+### Conclusion
+
+Summarize results • Discusses limitations of the study.
+• Suggests future research directions.
+
+------------------------------------------------------------------------------
+
+# Integrative Biology project
+
+## Introduction 
+
+• Provides background and context.
+• Explains what is already known in the field (literature overview).
+• Identifies the gap in knowledge.
+• States the research question, objective, or hypothesis.
+
+## Methods 
+
+Describes how the study was conducted.
+
+• Includes study design, data description, procedures, tools, and statistical analyses.
+
+### Data description
 
 ```{r}
 # Load needed packages: 
@@ -27,17 +79,11 @@ library(SpatialExperiment)
 library(grid)
 ```
 
-OSTA web site: <https://lmweber.org/OSTA/>
-
-## Load the dataset
-
 ```{r}
 load (file = 'Prostate_ST6.RData')
 
 # This function loads the dataset from the current working directory of the R session
 ```
-
-## Dataset inspection
 
 ```{r}
 # Rename for convenience 
@@ -70,8 +116,6 @@ range(coords$x)
 range(coords$y)
 ```
 
-## Dataset description:
-
 The dataset is of the SpatialExperiment data class.
 It is composed of 17943 rows corresponding to genes, and 550 columns corresponding to spots.
 Within the *assays* object there is only one assay, named 'counts', containing the row counts, that are the number of RNA molecules detected for each gene in each spot, before normalization.
@@ -88,7 +132,7 @@ Also, we can access the spatial coordinates of each spot with *spatialCoords*; i
 In this dataset the spatial coordinates range from x = 17417 to 23519, and from y = 10405 to 16725.
 N.B: combining min(x) and min(y) gives you the top-left corner of the rectangle enclosing all the spots, not necessarily the coordinates of an existing spot (because there can be missing spots or due to the fact that they are arranged in a hexagonal grid, meaning that adjacent rows are offset from each other).
 
-## Access the histological image
+**Access the histological image:**
 
 ```{r}
 library(SpatialExperiment)
@@ -104,9 +148,10 @@ grid.raster(img)
 library(ggspavis)
 
 plotVisium(spe, annotate = "annotation")
+
 ```
 
-## Data visualization
+**Data visualization**:
 
 ```{r}
 plotCoords(spe, point_size = 3)
@@ -124,7 +169,13 @@ All the spots are classified as 'in tissue'.
 Anyway, plotting the spots, we can observe that there are some holes.
 This is probably due to the fact that 'not in tissue' spots may have already been removed from the dataset.
 
-## Quality control
+### Workflow description 
+
+....
+
+## Results and discussion 
+
+### Quality control
 
 ```{r}
 library(scrapper)
@@ -274,7 +325,7 @@ plotCoords(spe, annotate = "annotation",
            point_size = 3, pal = "libd_layer_colors", show_axes = TRUE)
 ```
 
-## Normalization
+### Normalization
 
 A simple and fast approach for normalization is “library size normalization”, which consists of calculating log-transformed normalized counts (“logcounts”) using library size factors, treating each spot as equivalent to a single cell.
 This method is simple, fast, and generally provides a good baseline.
@@ -338,35 +389,9 @@ However, its expression follows a biologically meaningful spatial pattern, which
 
 £ for an alternative way of normalizing the data we can maybe try the package `SpaNorm` that tries to retain Spatial information in order to normalize better by separating technical and biological information in the dataset and normilize anly the technical one (circa!) (<https://bioconductor.org/packages/3.24/bioc/vignettes/SpaNorm/inst/doc/SpaNorm.html>)
 
-# Feature selection
+### Feature selection
 
-**Feature selection**:
-
-Feature selection was performed using two different approaches: highly variable genes (HVGs) and spatially variable genes (SVGs) identification.
-
-The first approach identifyes genes whose expression varies considerably across spatial spots compared to the variability expected from technical noise.
-HVGs were selected using...
-
-HVGs captures transcriptional variability across spots but do not explicitly account for their spatial organization.
-We therefore explored an alternative feature selection strategy based on spatially variable genes (SVGs).
-
-This second approach allows to take in account also of the spatial position of the spots, to identify spatially correlated patterns of expression.
-SVGs were selected using.....
-
-Afterwards, the selected HVGs and SVGs were used to perform dimensionality reduction and clustering.
-
-**Dimensionality reduction**:
-
-Dimensionality reduction ...
-(how was performed, with which package)
-
-**Clustering**:
-
-....
-
-Afterwards we compared dimensionality reduction and clustering based on HVGs with the ones based on SVGs to investigate whether incorporating spatial information allows to identify more biologically meaningful tissue domains.
-
-### HVG
+#### HVG
 
 ```{r}
 # fit mean-variance relationship and select top HVGs
@@ -416,7 +441,7 @@ rd$symbol[match(top_hvgs_sorted[1:10], rownames(spe))]
 
 **Results interpretation**:
 
-## Dimensionality reduction
+### Dimensionality reduction
 
 ### PCA
 
@@ -567,7 +592,7 @@ rowData(spe)$symbol[match(top_svgs[1:10], rownames(spe))]
 
 ## 
 
-# Differential Expression
+### Differential Expression
 
 One row for each cluster.
 
