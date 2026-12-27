@@ -27,7 +27,7 @@ library(SpatialExperiment)
 library(grid)
 ```
 
-OSTA web site: https://lmweber.org/OSTA/
+OSTA web site: <https://lmweber.org/OSTA/>
 
 ## Load the dataset
 
@@ -336,15 +336,37 @@ This gene exhibits a spatial expression gradient, which could be caused by oxyge
 Its overall expression variance may not be particularly high, meaning that it could be missed by HVG selection.
 However, its expression follows a biologically meaningful spatial pattern, which could be detected by SVG identification.
 
-£ for an alternative way of normalizing the data we can maybe try the package `SpaNorm` that tries to retain Spatial information in order to normalize better by separating technical and biological information in the dataset and normilize anly the technical one (circa!) (https://bioconductor.org/packages/3.24/bioc/vignettes/SpaNorm/inst/doc/SpaNorm.html)
+£ for an alternative way of normalizing the data we can maybe try the package `SpaNorm` that tries to retain Spatial information in order to normalize better by separating technical and biological information in the dataset and normilize anly the technical one (circa!) (<https://bioconductor.org/packages/3.24/bioc/vignettes/SpaNorm/inst/doc/SpaNorm.html>)
 
-## Feature selection
+# Feature selection
+
+**Feature selection**:
+
+Feature selection was performed using two different approaches: highly variable genes (HVGs) and spatially variable genes (SVGs) identification.
+
+The first approach identifyes genes whose expression varies considerably across spatial spots compared to the variability expected from technical noise.
+HVGs were selected using...
+
+HVGs captures transcriptional variability across spots but do not explicitly account for their spatial organization.
+We therefore explored an alternative feature selection strategy based on spatially variable genes (SVGs).
+
+This second approach allows to take in account also of the spatial position of the spots, to identify spatially correlated patterns of expression.
+SVGs were selected using.....
+
+Afterwards, the selected HVGs and SVGs were used to perform dimensionality reduction and clustering.
+
+**Dimensionality reduction**:
+
+Dimensionality reduction ...
+(how was performed, with which package)
+
+**Clustering**:
+
+....
+
+Afterwards we compared dimensionality reduction and clustering based on HVGs with the ones based on SVGs to investigate whether incorporating spatial information allows to identify more biologically meaningful tissue domains.
 
 ### HVG
-
-Feature selection is used as a preprocessing step to identify a subset of biologically informative genes, in order to reduce noise (due to both technical and biological factors) and improve computational performance.
-
-The set of top HVGs can then be used as the input for subsequent steps, such as dimensionality reduction and clustering.
 
 ```{r}
 # fit mean-variance relationship and select top HVGs
@@ -379,7 +401,7 @@ top_hvgs_sorted <- rownames(spe)[order(rd$residuals, decreasing=TRUE)]
 top_hvgs_sorted <- top_hvgs_sorted[top_hvgs_sorted%in%top_hvgs]
 
 # plot expression of the most variable gene
-mostVariableGene <- rowData(spe)$symbol[rownames(spe) == top_hvgs_sorted [1]]
+mostVariableGene <- rd$symbol[rownames(spe) == top_hvgs_sorted [1]]
 plotCoords(spe, annotate = top_hvgs_sorted [1], point_size = 4, assay_name = "logcounts") + 
   ggtitle(mostVariableGene)
 ```
@@ -389,66 +411,10 @@ It seems that there is not a pattern linked to cell type.
 ```{r}
 #primi 10 HVGs
 
-rowData(spe)$symbol[match(top_hvgs_sorted[1:10], rownames(spe))]
+rd$symbol[match(top_hvgs_sorted[1:10], rownames(spe))]
 ```
 
-### SVG
-
-This part was not done during the lab, I tried to do it to see whether something biologically meaningful came out.
-
-```{r, eval=FALSE}
-
-#BiocManager::install("nnSVG")
-library(nnSVG)
-library(BiocParallel)
-
-set.seed(1236)
-
-spe_svg <- nnSVG(
-    spe,
-    BPPARAM = MulticoreParam(workers = 4)
-)
-
-# Rank genes by spatial variability
-ranked_svgs <- rownames(spe_svg)[
-    order(rowData(spe_svg)$rank, na.last = NA)
-]
-
-# Select the top 10% of all genes, among ranked genes
-top_svgs <- head(
-    ranked_svgs,
-    floor(0.1 * nrow(spe_svg))
-)
-
-# Number of selected SVGs
-length(top_svgs)
-
-# Retrieve the symbol of the highest-ranked SVG
-mostSpatiallyVariableGene <- rowData(spe_svg)$symbol[
-    match(top_svgs[1], rownames(spe_svg))
-]
-
-# Plot spatial expression
-plotCoords(
-    spe_svg,
-    annotate = top_svgs[1],
-    point_size = 4,
-    assay_name = "logcounts"
-) +
-    ggtitle(mostSpatiallyVariableGene)
-```
-
-```{r, eval=FALSE}
-#Name of the top 10 SVGs
-rowData(spe)$symbol[match(top_svgs[1:10], rownames(spe))]
-```
-
--   **Function:** Encodes the enzyme transglutaminase 4 (also called prostate transglutaminase), which cross-links peptides via isopeptide bonds.
-
--   **Location & Expression:** Located on human chromosome 3.
-    It is expressed primarily in the prostate and male reproductive tract, playing a role in semen coagulation and mating plug formation.
-
--   **Clinical Relevance:** Studied in connection with male fertility, autoimmune polyendocrine syndrome type 1, prostate cancer progression, and essential tremor.
+**Results interpretation**:
 
 ## Dimensionality reduction
 
@@ -543,6 +509,63 @@ lapply(colnames(pcs), \(.) {
         legend.key.width = unit(0.2, "lines"), 
         legend.key.height = unit(0.8, "lines"))
 ```
+
+## SVGs
+
+```{r}
+#BiocManager::install("nnSVG")
+library(nnSVG)
+library(BiocParallel)
+
+set.seed(1236)
+
+spe_svg <- nnSVG(
+    spe,
+    BPPARAM = MulticoreParam(workers = 4)
+)
+
+# Rank genes by spatial variability
+ranked_svgs <- rownames(spe_svg)[
+    order(rowData(spe_svg)$rank, na.last = NA)
+]
+
+# Select the top 10% of all genes, among ranked genes
+top_svgs <- head(
+    ranked_svgs,
+    floor(0.1 * nrow(spe_svg))
+)
+
+# Number of selected SVGs
+length(top_svgs)
+
+# Retrieve the symbol of the highest-ranked SVG
+mostSpatiallyVariableGene <- rowData(spe_svg)$symbol[
+    match(top_svgs[1], rownames(spe_svg))
+]
+
+# Plot spatial expression
+plotCoords(
+    spe_svg,
+    annotate = top_svgs[1],
+    point_size = 4,
+    assay_name = "logcounts"
+) +
+    ggtitle(mostSpatiallyVariableGene)
+```
+
+```{r}
+#Name of the top 10 SVGs
+rowData(spe)$symbol[match(top_svgs[1:10], rownames(spe))]
+```
+
+-   **Function:** Encodes the enzyme transglutaminase 4 (also called prostate transglutaminase), which cross-links peptides via isopeptide bonds.
+
+-   **Location & Expression:** Located on human chromosome 3.
+    It is expressed primarily in the prostate and male reproductive tract, playing a role in semen coagulation and mating plug formation.
+
+-   **Clinical Relevance:** Studied in connection with male fertility, autoimmune polyendocrine syndrome type 1, prostate cancer progression, and essential tremor.
+
+## 
 
 # Differential Expression
 
