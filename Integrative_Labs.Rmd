@@ -1,9 +1,11 @@
 ---
 title: "Integrative Biology Labs"
-output: html_document
+output:
+  pdf_document: default
+  html_document: default
 date: "2026-11-20"
-editor_options: 
-  markdown: 
+editor_options:
+  markdown:
     wrap: sentence
   chunk_output_type: console
 ---
@@ -57,6 +59,15 @@ Summarize results • Discusses limitations of the study.
 • Explains what is already known in the field (literature overview).
 • Identifies the gap in knowledge.
 • States the research question, objective, or hypothesis.
+
+
+Prostate cancer is one of the main tumor in men and can show marked biological and morphological heterogeneity.  
+Even within a single tissue section, tumor glands coexist with non-malignant compartments such as stroma, fibroblasts and blood vessels. It follows that trying to understand how these different regions interact is crucial in order to study and comprehend processes like tumor progression or therapy resistance, that depend not only on which genes are expressed, but also on where they are expressed.  
+Traditional transcriptomic approaches have limitations in this context. Bulk-RNA sequencing averages expression across entire samples, hiding regional differences, whereas single-cell RNA sequencing improves cellular resolution, but in doing so it loses the spatial tissue resolution, since the cells are dissociated before profiling.  
+What we implemented here is a Sequencing-based spatial transcriptomics analysis; these technologies, such as 10x Genomics Visium, addresses this trade-off by capturing mRNA profiles on barcoded spot grids aligned with histology images.  
+Despite these advances, several practical and biological gaps remain. For example, standard single-cell-like preprocessing steps, such as arbitrary quality-control thresholds and library-size normalization, do not explicitly account for spatial context and can risk discarding informative regions or staggering local gradients. Moreover, conventional feature selection based on highly variable genes (HVGs) prioritizes overall expression variance and can overlook genes with strong spatial structure, such as localized gradients(£ sistemare qua).  
+The objective of this study is to perform a reproducible spatial transcriptomics analysis of the `Prostate_ST6` dataset using the Bioconductor `SpatialExperiment` workflow, integrating both standard preprocessing and spatially aware methods. We hypothesize that the `Prostate_ST6` tissue contains transcriptionally distinct spatial domains that generally align with histological annotations, and that combining expression-based selection (HVGs) with spatial analyses reveals biologically relevant prostate programs that would be missed by non-spatial summaries alone.
+(£ aggiungere step successivi come pathway analysis ecc)
 
 ## Methods 
 
