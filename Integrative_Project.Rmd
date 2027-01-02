@@ -1,8 +1,8 @@
 ---
 title: "Integrative Biology Labs"
 output:
-  pdf_document: default
   html_document: default
+  pdf_document: default
 date: "2026-11-20"
 editor_options:
   markdown:
@@ -55,29 +55,28 @@ Summarize results • Discusses limitations of the study.
 
 ## Introduction 
 
-• Provides background and context.
-• Explains what is already known in the field (literature overview).
-• Identifies the gap in knowledge.
-• States the research question, objective, or hypothesis.
-
-
 Prostate cancer is one of the main tumor in men and can show marked biological and morphological heterogeneity.  
 Even within a single tissue section, tumor glands coexist with non-malignant compartments such as stroma, fibroblasts and blood vessels. It follows that trying to understand how these different regions interact is crucial in order to study and comprehend processes like tumor progression or therapy resistance, that depend not only on which genes are expressed, but also on where they are expressed.  
 Traditional transcriptomic approaches have limitations in this context. Bulk-RNA sequencing averages expression across entire samples, hiding regional differences, whereas single-cell RNA sequencing improves cellular resolution, but in doing so it loses the spatial tissue resolution, since the cells are dissociated before profiling.  
 What we implemented here is a Sequencing-based spatial transcriptomics analysis; these technologies, such as 10x Genomics Visium, addresses this trade-off by capturing mRNA profiles on barcoded spot grids aligned with histology images.  
-Despite these advances, several practical and biological gaps remain. For example, standard single-cell-like preprocessing steps, such as arbitrary quality-control thresholds and library-size normalization, do not explicitly account for spatial context and can risk discarding informative regions or staggering local gradients. Moreover, conventional feature selection based on highly variable genes (HVGs) prioritizes overall expression variance and can overlook genes with strong spatial structure, such as localized gradients(£ sistemare qua).  
-The objective of this study is to perform a reproducible spatial transcriptomics analysis of the `Prostate_ST6` dataset using the Bioconductor `SpatialExperiment` workflow, integrating both standard preprocessing and spatially aware methods. We hypothesize that the `Prostate_ST6` tissue contains transcriptionally distinct spatial domains that generally align with histological annotations, and that combining expression-based selection (HVGs) with spatial analyses reveals biologically relevant prostate programs that would be missed by non-spatial summaries alone.
+However, despite these advances, several practical and biological gaps remain. For example, standard single-cell preprocessing steps, such as arbitrary quality-control thresholds and library-size normalization, do not explicitly account for spatial context and can risk discarding informative regions or ruin local gradients. Moreover, conventional feature selection based on highly variable genes (HVGs) prioritizes overall expression variance and can overlook genes with strong spatial structure, such as localized gradients(£ sistemare qua).  
+The objective of this study is to perform a reproducible spatial transcriptomics analysis of the `Prostate_ST6` dataset using the Bioconductor `SpatialExperiment` workflow, integrating both standard preprocessing and spatially aware methods. We hypothesize that the `Prostate_ST6` tissue contains transcriptionally distinct spatial domains that generally align with histological annotations, and that combining expression-based selection (HVGs) with spatial analyses can reveal biologically relevant prostate programs that would be missed by non-spatial summaries alone.
 (£ aggiungere step successivi come pathway analysis ecc)
 
 ## Methods 
 
-Describes how the study was conducted.
+### Study design
 
-• Includes study design, data description, procedures, tools, and statistical analyses.
+The analysis were conducted in the `Bioconductor SpatialExperiment` workflow, in order to be both standardize and reproducible, with the aim to investigate both histological and trascriptomical variations in the `Prostate_ST6` dataset.  
+The analysis start with a first explorative phase of the dataset, followed sequentially by the Quality Control, normalization and filtering steps. After that £ aggiungere parte Asia.  
+£ aggiungere cose in più?
 
 ### Data description
 
+We first load the dataset and start to explore the features present, in order to built a proper workflow for the analysis.
+
 ```{r}
+# , echo = FALSE, include = FALSE ??
 # Load needed packages: 
 
 library(BayesSpace)
@@ -96,12 +95,12 @@ load (file = 'Prostate_ST6.RData')
 # This function loads the dataset from the current working directory of the R session
 ```
 
-```{r}
+```{r, echo = FALSE, include = FALSE}
 # Rename for convenience 
 spe <- speProstate
 ```
 
-```{r}
+```{r, echo = FALSE, include = FALSE}
 dim(spe) #Dimension: 17943 rows= genes and 550 columns = spots
 
 assayNames(spe) # The assays object contains only one assay, named "counts"
@@ -114,38 +113,26 @@ head(spatialCoords(spe)) # spatial coordinates of the center of the spots in the
 
 ```
 
-```{r}
+```{r, echo = FALSE, include = FALSE}
 # the min and max value for x and y spatial coordinates
 coords <- spatialCoords(spe)
 colnames(coords) <- c('x', 'y')
 
 coords <- as.data.frame(coords)
 range(coords$x)
-```
 
-```{r}
 range(coords$y)
+
+# combining min(x) and min(y) gives you the top-left corner of the rectangle enclosing all the spots, not necessarily the coordinates of an existing spot (because there can be missing spots or due to the fact that they are arranged in a hexagonal grid, meaning that adjacent rows are offset from each other).
 ```
 
-The dataset is of the SpatialExperiment data class.
-It is composed of 17943 rows corresponding to genes, and 550 columns corresponding to spots.
-Within the *assays* object there is only one assay, named 'counts', containing the row counts, that are the number of RNA molecules detected for each gene in each spot, before normalization.
+As previously stated our dataset comes from a sequencing-based ST experiment on human prostate cancer tissue. It is composed of 17943 rows corresponding to genes, and 550 columns corresponding to spots with a single raw counts assay.  
+Gene identifiers in the `assay` are Ensembl IDs, while `rowData` maps them to gene symbols.
+we can also explore metadata at the Spot level (`colData`), that include barcodes, tissue status, array coordinates, sample ID, and histological annotation. If necessary we can access alse the pixel coordinates of spot centers (`spatialCoords`), alongside histology image data (`imgData`) that is printed below.
 
-With *rowData* we can access the information associated with each gene, in particular their symbols.
-Also we can observe that in the assay is used the Ensembl gene ID.
+```{r, echo = FALSE}
+# Istological Image
 
-*colData* instead returns a dataframe in which each row corresponds to a spatial spot, and the strings (nucleotide sequences) are the barcodes that identifies each spot.
-In the columns we find:
-
-Row names: Unique spatial spot barcodes in_tissue: Whether the spot is located within the tissue array_row: Spot row position on the Visium capture array array_col: Spot column position on the Visium capture array sample_id: Sample to which the spot belongs annotation: Tissue region or cell-type-related annotation assigned to the spot (histology-based or computationally predicted?).
-
-Also, we can access the spatial coordinates of each spot with *spatialCoords*; it returns the spatial coordinates of the center of each spot in the histological image, measured in pixels (The origin (0, 0) is at the top-left corner of the image).
-In this dataset the spatial coordinates range from x = 17417 to 23519, and from y = 10405 to 16725.
-N.B: combining min(x) and min(y) gives you the top-left corner of the rectangle enclosing all the spots, not necessarily the coordinates of an existing spot (because there can be missing spots or due to the fact that they are arranged in a hexagonal grid, meaning that adjacent rows are offset from each other).
-
-**Access the histological image:**
-
-```{r}
 library(SpatialExperiment)
 library(grid)
 
@@ -162,27 +149,42 @@ plotVisium(spe, annotate = "annotation")
 
 ```
 
-**Data visualization**:
-
-```{r}
+```{r, echo = FALSE, include = FALSE}
 plotCoords(spe, point_size = 3)
 ```
 
-```{r}
+```{r, echo = FALSE, include = FALSE}
 plotCoords(spe, annotate= 'annotation', point_size = 3)
 ```
 
-```{r}
+```{r, echo = FALSE, include = FALSE}
 table(spe$in_tissue)
 ```
 
-All the spots are classified as 'in tissue'.
-Anyway, plotting the spots, we can observe that there are some holes.
-This is probably due to the fact that 'not in tissue' spots may have already been removed from the dataset.
+We have also plotted the spots and checked if they were all classified as 'in tissue'. We saw that there are present missing spots, but every spot was classified as 'in tissue'; this is probably due to the fact that 'not in tissue' spots may have already been removed from the dataset.
 
-### Workflow description 
+### Procedures
 
-....
+- *Quality Control*: Per-spot library size (`sum`, total UMIs) and number of detected genes were calculated to identify low-quality spots. A step for checking the presence of Mitochondrial gene content was performed using symbol pattern matching.  
+As results spots falling below fixed visual thresholds (sum < 5000 or detected < 2600) were flagged, inspected spatially and against histological annotations to avoid removing whole biological compartments, and then discarded. Genes with zero counts across all remaining spots were also removed.
+
+- *Normalization*: Raw counts of retained spots and genes were normalized for library size and $\log_2$-transformed (with pseudocount 1) into a `logcounts` assay, storing per-spot scaling factors in `sizeFactors`. £ seconda norm
+
+- *Feature Selection*: Two complementary strategies were applied: Highly Variable Genes (HVGs) and Spatially Variable Genes (SVGs). HVGs selection was performed using mean–variance modeling and residual ranking to retain the top 20% of genes based on expression variance; while SVGs selection uses a spatially aware ranking that identify the top 10% of genes exhibiting spatial expression patterns across the tissue.
+
+- *Dimensionality Reduction and Clustering*: Principal Component Analysis (PCA) was computed on the top HVGs, followed by UMAP on the PCA embedding for low-dimensional visualization. Spatially aware clustering was then run on the top principal components summarizing spot coordinates.
+
+- *Differential Expression Analysis*:
+
+- *Pathway Analysis*: £ (?) e altre analisi in più?
+
+### Tools
+
+All analyses were performed in R within the `Bioconductor` ecosystem following the Orchestrating Spatial Transcriptomics Analysis (OSTA) guidelines. £ scriviamo pacchetti principali usati??
+
+### Statistical Anlaysis £ (?)
+
+boh forse le inserirei nei results quando si spiegano piuttosto che giustificarle qua
 
 ## Results and discussion 
 
